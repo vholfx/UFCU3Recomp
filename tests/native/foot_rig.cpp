@@ -2,7 +2,26 @@
 #include "native/ufc_foot_rig.h"
 #include <cassert>
 using namespace bd::gpu;
+static unsigned reads;
+bool bd::gpu::JointPosition(const FootActor& actor,unsigned joint,float out[3]) {
+  ++reads;
+  if(!actor.instance) return false;
+  out[0]=float(actor.id);
+  out[1]=float(joint);
+  out[2]=float(reads);
+  return true;
+}
 int main() {
+  DrawPose pose[2]{};
+  FootActor blue{12,1},red{34,2};
+  assert(pose[0].Get(1,blue,3)[2]==1);
+  assert(pose[0].Get(1,blue,3)[2]==1);
+  assert(pose[0].Get(1,blue,4)[1]==4);
+  assert(pose[1].Get(1,red,3)[0]==34 && reads==3);
+  assert(pose[0].Get(2,blue,3)[2]==4);
+  pose[0]={};
+  assert(!pose[0].Get(2,{},3));
+  assert(pose[0].Get(2,red,3)[0]==34 && reads==6);
   float a[]={5,400}, b[]={300,4}, close[]={5,12}, missing[]={500,700};
   assert(FootOwner(a)==0);
   assert(FootOwner(b)==1);

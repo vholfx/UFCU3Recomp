@@ -2,6 +2,8 @@
 
 ## Fork changelog
 
+- Fight memory checks now avoid periodic scans of large memory regions for small reads. The proportions plugin reuses each fighter’s joint positions across mesh draws in the same frame.
+
 - Offline direct Exhibition with `--ufc3_debug_reset=true` supports temporary CPU control for a requested reset. The game returns the controllers when the request ends.
 
 - CPU AI mods can supply right-stick input through the optional `ufc3_mod_right_stick_v1` callback. Existing v2 mods keep a neutral right stick.

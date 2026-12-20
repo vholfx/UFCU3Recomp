@@ -144,12 +144,7 @@ inline void S16(uint8_t* base, uint32_t a, uint16_t v) {
   v = _byteswap_ushort(v);
   std::memcpy(base + a, &v, 2);
 }
-// Readable: same answers as one VirtualQuery per call, but positive answers are cached (2026-11-13, netplay stage 2).
-// VirtualQuery over the big committed guest regions costs ~1-3 ms per call (the kernel walks the region's pages to size it);
-// Tick() runs it several times on every user-0 pad read, which was ~10 ms of the laptop's game thread per frame in
-// quick-fight runs (FINDINGS-netplay-stage2.md 2c). A cached hit must lie inside a region VirtualQuery reported committed and
-// readable, be younger than 250 ms, and still be readable in the guest page table (BaseHeap::QueryRangeAccess, no system
-// call), so memory the game frees is never answered from the cache. "Not readable" is never cached.
+// A cached host check is valid for 250 ms only while the guest pages remain readable.
 inline bool GuestPagesReadable(uint32_t a, uint32_t n) {
   auto* mem = rex::system::kernel_memory();
   auto* heap = mem ? mem->LookupHeap(a) : nullptr;
@@ -157,25 +152,33 @@ inline bool GuestPagesReadable(uint32_t a, uint32_t n) {
   return heap->QueryRangeAccess(a, a + n - 1) != rex::memory::PageAccess::kNoAccess;
 }
 inline bool Readable(uint8_t* base, uint32_t a, uint32_t n) {
-  if (a < 0x10000) return false;
+  if (a < 0x10000 || uint64_t(a) + n > 0x100000000ull) return false;
   struct Hit {
     uint8_t* lo = nullptr;
     uint8_t* hi = nullptr;
     uint64_t at = 0;
   };
-  static thread_local Hit hits[4];
+  static thread_local Hit hits[16];
   static thread_local unsigned next = 0;
   uint8_t* p = base + a;
   const uint64_t now = GetTickCount64();
   for (const Hit& h : hits)
     if (h.lo && p >= h.lo && p + n <= h.hi && now - h.at < 250 && GuestPagesReadable(a, n)) return true;
+  // VirtualQuery walks the entire region on refresh. Check just the requested pages for common fight reads.
+  static thread_local uint8_t scratch[32768];
+  if (n && n <= sizeof scratch && GuestPagesReadable(a, n)) {
+    SIZE_T done = 0;
+    if (!ReadProcessMemory(GetCurrentProcess(), p, scratch, n, &done) || done != n) return false;
+    hits[next++ % std::size(hits)] = {p, p + n, now};
+    return true;
+  }
   MEMORY_BASIC_INFORMATION mi;
   if (!VirtualQuery(p, &mi, sizeof mi) || mi.State != MEM_COMMIT) return false;
   if (mi.Protect & (PAGE_NOACCESS | PAGE_GUARD)) return false;
   uint8_t* lo = static_cast<uint8_t*>(mi.BaseAddress);
   uint8_t* hi = lo + mi.RegionSize;
   if (hi < p + n) return false;
-  hits[next++ & 3] = {lo, hi, now};
+  hits[next++ % std::size(hits)] = {lo, hi, now};
   return true;
 }
 

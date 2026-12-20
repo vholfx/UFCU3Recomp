@@ -33,6 +33,7 @@ std::vector<Piece> pieces;
 std::atomic<uint32_t> active;
 std::mutex lock;
 FootActor fighters[2];
+DrawPose poses[2];
 bool editing;
 Ufc3FootFrameV1 frames[2][2];
 unsigned traced[2][2];
@@ -114,6 +115,7 @@ void SetFootRoster(const Ufc3RosterV1& roster,const FootActor* actors) {
   active=0;
   editing=roster.context!=UFC3_SHAPE_FIGHT;
   if(actors) std::copy_n(actors,2,fighters);
+  for(auto& pose:poses) pose={};
   memset(frames,0,sizeof frames);
   memset(traced,0,sizeof traced);
   memset(bodyTraced,0,sizeof bodyTraced);
@@ -210,6 +212,7 @@ void PrepareFootDraw(uint32_t device,ScopedFootDraw& draw) {
   int owner=editing?0:-1;
   if(!editing) {
     // Shared meshes can appear on both fighters. Compare skinned bind joints to live poses.
+    const auto frame=SvrFrameIndex();
     for(int slot=0;slot<20;slot++) {
       if(!piece->joint[slot]) continue;
       unsigned joint=piece->joint[slot]-1;
@@ -217,8 +220,8 @@ void PrepareFootDraw(uint32_t device,ScopedFootDraw& draw) {
       auto mat=palette+48*slot;
       float distances[2]{};
       for(int role=0;role<2;role++) {
-        float xyz[3];
-        if(!JointPosition(fighters[role],joint,xyz)) return;
+        const auto* xyz=poses[role].Get(frame,fighters[role],joint);
+        if(!xyz) return;
         for(int k=0;k<3;k++) {
           auto row=mat+16*k;
           float d=LoadScalar(row+12)-xyz[k]+scale*(a.x*LoadScalar(row)+a.y*LoadScalar(row+4)+a.z*LoadScalar(row+8));

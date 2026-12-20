@@ -35,6 +35,20 @@ void ObserveEditor(uint8_t* base);
 bool BindActor(uint8_t* base,uint32_t ch,uint32_t id,FootActor& actor);
 void ObserveRoster(uint8_t* base,uint32_t serial);
 bool JointPosition(const FootActor&,unsigned joint,float out[3]);
+// Draws share a fighter pose until the next present. Frame indices start at one.
+class DrawPose {
+  struct Sample { uint64_t frame{}; float xyz[3]{}; };
+  Sample samples[std::size(anchors)];
+ public:
+  const float* Get(uint64_t frame,const FootActor& actor,unsigned joint) {
+    auto& sample=samples[joint];
+    if(sample.frame!=frame) {
+      if(!JointPosition(actor,joint,sample.xyz)) return nullptr;
+      sample.frame=frame;
+    }
+    return sample.xyz;
+  }
+};
 void SetFootRoster(const Ufc3RosterV1&,const FootActor*);
 void ObserveModel(uint8_t* base,uint32_t model);
 void PrepareFootDraw(uint32_t device,ScopedFootDraw& draw);
