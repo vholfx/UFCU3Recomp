@@ -2,6 +2,8 @@
 
 ## Fork changelog
 
+- AI mods can switch individual fighters between CPU and gamepad during live offline direct Exhibition with `ufc3_mod_control_v1`. No reset or menu required.
+
 - Fight memory checks now avoid periodic scans of large memory regions for small reads. The proportions plugin reuses each fighter’s joint positions across mesh draws in the same frame.
 
 - Offline direct Exhibition with `--ufc3_debug_reset=true` supports temporary CPU control for a requested reset. The game returns the controllers when the request ends.

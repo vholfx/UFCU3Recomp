@@ -59,6 +59,7 @@ class Loader {
   Ufc3AppliedV2 applied_{};
   Ufc3RoundV1 round_{};
   Ufc3RematchV1 rematch_{};
+  Ufc3ControlV1 control_{};
   Ufc3DebugResetV1 debug_reset_{};
   Ufc3PositionsFnV1 positions_{};
   Ufc3HandsFnV1 hands_{};
@@ -156,6 +157,7 @@ class Loader {
         applied_ = reinterpret_cast<Ufc3AppliedV2>(GetProcAddress(handle, "ufc3_mod_input_applied_v2"));
         if (auto bindReads = reinterpret_cast<Ufc3BindReadsV1>(GetProcAddress(handle, "ufc3_mod_reads_v1")))
           bindReads(&reads);
+        control_ = reinterpret_cast<Ufc3ControlV1>(GetProcAddress(handle, "ufc3_mod_control_v1"));
         debug_reset_ = reinterpret_cast<Ufc3DebugResetV1>(GetProcAddress(handle, "ufc3_mod_debug_reset_v1"));
         rematch_ = reinterpret_cast<Ufc3RematchV1>(GetProcAddress(handle, "ufc3_mod_rematch_v1"));
         round_ = reinterpret_cast<Ufc3RoundV1>(GetProcAddress(handle, "ufc3_mod_round_v1"));
@@ -231,6 +233,7 @@ class Loader {
   bool Hands(const Ufc3FrameV1& frame,uint32_t side,int facing,const Ufc3HandsV1* hands) {
     return hands_ && hands_(&frame,side,facing,hands)==1;
   }
+  Ufc3ControlV1 Control() const { return control_; }
   Ufc3DebugResetV1 DebugReset() const { return debug_reset_; }
   bool Rematch(uint64_t id, bool allowed) {
     return rematch_ && rematch_(id,allowed)==1 && allowed;
@@ -272,6 +275,7 @@ class Loader {
     applied_ = nullptr;
     round_ = nullptr;
     rematch_ = nullptr;
+    control_ = nullptr;
     debug_reset_ = nullptr;
     positions_ = nullptr;
     hands_ = nullptr;

@@ -3,6 +3,8 @@
 #include "generated/default/ufc3_init.h"
 
 #include "mod_loader.h"
+#include <rex/input/input_system.h>
+#include <rex/runtime.h>
 #include "ufc3_app.h"
 void ufc3_direct_intro(PPCContext&, uint8_t*);
 void ufc3_direct_movie(PPCContext&, uint8_t*);
@@ -164,26 +166,26 @@ static Ufc3FrameV1 SampleAi(uint8_t* base, SampledFighters* publish = nullptr) {
 
 // Only the frame callback changes pad assignments, under the AI provider lock.
 // The referee and input paths still require an actual pair of CPUs.
-static void DebugControllers(PPCContext& ctx, uint8_t* base, const Ufc3FrameV1& f, uint32_t match) {
+static void UpdateControllers(PPCContext& ctx, uint8_t* base, const Ufc3FrameV1& f, uint32_t match) {
   using namespace ufc3_direct;
   static struct {
     uint64_t generation;
     uint32_t match, pad[2], fighter[2];
   } saved{};
-  const auto callback = provider.DebugReset();
-  if (!saved.match && (!callback || !REXCVAR_GET(ufc3_debug_reset))) return;
-  const bool eligible = callback && REXCVAR_GET(ufc3_debug_reset) && !spec.practice &&
+  const auto control = provider.Control();
+  const auto callback = REXCVAR_GET(ufc3_debug_reset) ? provider.DebugReset() : nullptr;
+  if (!saved.match && !callback && !control) return;
+  const bool eligible = !spec.practice &&
       f.phase == UFC3_LIVE && f.tick && match && bound == match && aa::R32(base,0x83574A08) == match &&
       ufc3_titles::GameMode(base) == ufc3_titles::kModeExhibition &&
       !L32(base,match+696) && !L32(base,match+700) && !L32(base,match+760) &&
       rex::cvar::GetFlagByName("ufc3_online_mode") != "true";
-  const auto op = eligible ? callback(&f,UFC3_RESET_CONTROL) : UFC3_RESET_NONE;
+  const auto op = eligible && callback ? callback(&f,UFC3_RESET_CONTROL) : UFC3_RESET_NONE;
   const bool requested = op == UFC3_RESET_BORROW || op == UFC3_RESET_RETURN_BLUE || op == UFC3_RESET_RETURN_RED;
   const uint32_t corner[] = {kSettings+kCorner,kSettings};
   const uint32_t pads[] = {L32(base,corner[0]+4),L32(base,corner[1]+4)};
-  if (!requested && !saved.match) return;
   const bool current = match && aa::R32(base,0x83574A08)==match && generation==f.generation;
-  auto assign = [&](int side, uint32_t pad) {
+  auto assign = [&](int side, uint32_t pad, bool temporary = false) {
     const auto ch = current ? LiveCharacter(base,match,1-side) : 0;
     if (!ch) return;
     const auto input=L32(base,ch+17004);
@@ -191,7 +193,7 @@ static void DebugControllers(PPCContext& ctx, uint8_t* base, const Ufc3FrameV1& 
     S32(base,corner[side]+4,pad);
     PPCContext call=ctx;
     call.r4.u64=pad;
-    if (pad==UINT32_MAX) {
+    if (temporary) {
       // Temporary CPU control (82B81A80) keeps the assigned pad at +1652.
       // The controller screen's 82B466B8 still needs that player during the handoff.
       S32(base,ch+1648,pad);
@@ -206,9 +208,35 @@ static void DebugControllers(PPCContext& ctx, uint8_t* base, const Ufc3FrameV1& 
     PPCContext clear=ctx;
     clear.r3.u64=input;
     __imp__sub_82C90508(clear,base);
-    REXLOG_INFO("[debug-reset] p{} pad={} live={} assigned={} cpu={} tick={}",side+1,int32_t(pad),
+    REXLOG_INFO("[control] p{} pad={} live={} assigned={} cpu={} tick={}",side+1,int32_t(pad),
                 int32_t(L32(base,ch+1648)),int32_t(L32(base,ch+1652)),L32(base,ch+17000),f.tick);
   };
+  if (!requested && !saved.match) {
+    if (!eligible || !control || !current) return;
+    auto* rt = rex::Runtime::instance();
+    auto* input = rt ? static_cast<rex::input::InputSystem*>(rt->input_system()) : nullptr;
+    auto available = [&](uint32_t pad) {
+      rex::input::X_INPUT_CAPABILITIES caps{};
+      return input && pad != pads[0] && pad != pads[1] && input->GetCapabilities(pad,0,&caps)==0;
+    };
+    // Device discovery refreshes the SDK device list. Recheck on every handoff.
+    static uint64_t refresh{};
+    static uint32_t freePad = UINT32_MAX;
+    if (GetTickCount64() >= refresh) {
+      freePad = available(0) ? 0 : available(1) ? 1 : UINT32_MAX;
+      refresh = GetTickCount64() + 500;
+    }
+    const auto request = control(&f,freePad != UINT32_MAX);
+    if (request < UFC3_HUMAN_BLUE || request > UFC3_CPU_RED) return;
+    refresh = 0;
+    const int side = request == UFC3_HUMAN_RED || request == UFC3_CPU_RED;
+    if (request == UFC3_CPU_BLUE || request == UFC3_CPU_RED) {
+      if (!f.fighters[side].cpu && pads[side] != UINT32_MAX) assign(side,UINT32_MAX);
+    } else if (f.fighters[side].cpu && pads[side] == UINT32_MAX && freePad != UINT32_MAX && available(freePad)) {
+      assign(side,freePad);
+    }
+    return;
+  }
   if (saved.match) {
     if (requested && saved.match==match && saved.generation==f.generation &&
         pads[0]==UINT32_MAX && pads[1]==UINT32_MAX) return;
@@ -228,7 +256,7 @@ static void DebugControllers(PPCContext& ctx, uint8_t* base, const Ufc3FrameV1& 
     if (op==UFC3_RESET_RETURN_BLUE || op==UFC3_RESET_RETURN_RED)
       saved.pad[op==UFC3_RESET_RETURN_BLUE ? 0 : 1]=0;
   } else {
-    for (int i : {0,1}) if (pads[i]!=UINT32_MAX) assign(i,UINT32_MAX);
+    for (int i : {0,1}) if (pads[i]!=UINT32_MAX) assign(i,UINT32_MAX,true);
   }
   REXLOG_INFO("[debug-reset] borrowed pads blue={} red={} tick={}",int32_t(pads[0]),int32_t(pads[1]),f.tick);
 }
@@ -362,7 +390,7 @@ void Frame(PPCContext& ctx, uint8_t* base) {
     }
     if (f.phase != UFC3_LIVE) {
       api.on_frame(&f);
-      DebugControllers(ctx,base,f,sampled.match);
+      UpdateControllers(ctx,base,f,sampled.match);
       return true;
     }
     const auto match=sampled.match;
@@ -394,8 +422,9 @@ void Frame(PPCContext& ctx, uint8_t* base) {
     }
 #endif
     api.on_frame(&f);
-    DebugControllers(ctx,base,f,match);
+    UpdateControllers(ctx,base,f,match);
     const bool allowed = current() && f.tick > 0 && f.fighters[0].cpu && f.fighters[1].cpu &&
+        aa::CpuCorner(base,0) && aa::CpuCorner(base,1) &&
         !ufc3_direct::spec.practice && ufc3_titles::GameMode(base) == ufc3_titles::kModeExhibition &&
         !aa::R32(base,match+696) && !aa::R32(base,match+700) && !aa::R32(base,match+760);
     if (provider.Rematch(f.generation,allowed) && rex::cvar::GetFlagByName("ufc3_online_mode") != "true") {

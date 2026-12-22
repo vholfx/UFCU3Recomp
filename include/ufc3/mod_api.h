@@ -71,6 +71,11 @@ typedef int32_t (__cdecl *Ufc3PositionsFnV1)(const Ufc3FrameV1*, const Ufc3Posit
 typedef struct Ufc3HandsV1 { float left[3], right[3]; } Ufc3HandsV1;
 typedef int32_t (__cdecl *Ufc3HandsFnV1)(const Ufc3FrameV1*, uint32_t side, int32_t facing, const Ufc3HandsV1*);
 
+// Optional ufc3_mod_control_v1 after on_frame in live offline direct Exhibition.
+// Return one request. Verify ownership in the next frame. CPU releases the pad.
+enum { UFC3_CONTROL_NONE, UFC3_HUMAN_BLUE, UFC3_HUMAN_RED, UFC3_CPU_BLUE, UFC3_CPU_RED };
+typedef int32_t (__cdecl *Ufc3ControlV1)(const Ufc3FrameV1*, int32_t pad_available);
+
 // Optional ufc3_mod_debug_reset_v1, serialized with AI callbacks in debug Exhibition.
 // Only POLL accepts a command. Completion requires a later verified placement.
 // CONTROL asks whether this explicit reset still needs temporary CPU ownership.
