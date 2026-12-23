@@ -48,6 +48,7 @@
 
 #include "../mod_pack.h"
 #include "../mod_fight.h"
+#include "../fighter_history.h"
 #include "ufc_foot_rig.h"
 #include "ufc_resources.h"
 
@@ -372,6 +373,102 @@ Menu* g_menu = nullptr;           // UI thread only
 std::atomic<bool> g_open{false};  // read by the pad hook (guest thread)
 std::atomic<bool> g_combo_down{false};
 rex::ui::Window* g_window = nullptr;
+
+class FighterOverlay final : public rex::ui::ImGuiDialog {
+ public:
+  static void Toggle() {
+    if (active_) {
+      active_->Close();
+      return;
+    }
+    auto* rt = rex::Runtime::instance();
+    if (rt && rt->imgui_drawer()) active_ = new FighterOverlay(rt->imgui_drawer());
+  }
+
+ private:
+  inline static FighterOverlay* active_ = nullptr;
+  inline static ImVec2 anchor_[2] = {{1, 1}, {0, 1}};  // Red, blue. Retain across F2 and resize.
+  int dragging_ = -1, front_ = 1;
+  ImVec2 grab_{};
+  explicit FighterOverlay(rex::ui::ImGuiDrawer* drawer) : ImGuiDialog(drawer) {}
+  void OnClose() override { active_ = nullptr; }
+
+  void OnDraw(ImGuiIO& io) override {
+    const auto snapshot = ufc3_history::Read();
+    if (g_open.load() || !snapshot.fighters[0].id || !snapshot.fighters[1].id) {
+      dragging_ = -1;
+      return;
+    }
+    auto* draw = ImGui::GetForegroundDrawList();
+    const float scale = std::min(io.DisplaySize.x / 1440.f, io.DisplaySize.y / 1080.f);
+    if (scale <= 0) return;
+    const float width = 388 * scale, height = 448 * scale, margin = 22 * scale;
+    const float dx = io.DisplaySize.x - width - 2 * margin, dy = io.DisplaySize.y - height - 2 * margin;
+
+    // A regular ImGui window would suspend game input whenever the mouse hovered over it.
+    if (!io.MouseDown[0]) dragging_ = -1;
+    if (dragging_ < 0 && !io.WantCaptureMouse && ImGui::IsMousePosValid()) {
+      for (int i : {front_, 1 - front_}) {
+        const float x = io.MousePos.x - margin - anchor_[i].x * dx;
+        const float y = io.MousePos.y - margin - anchor_[i].y * dy;
+        if (x < 0 || x >= width || y < 0 || y >= height) continue;
+        ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeAll);
+        if (io.MouseClicked[0]) {
+          dragging_ = front_ = i;
+          grab_ = {x, y};
+        }
+        break;
+      }
+    }
+    if (dragging_ >= 0 && ImGui::IsMousePosValid()) {
+      ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeAll);
+      anchor_[dragging_] = {std::clamp((io.MousePos.x - margin - grab_.x) / dx, 0.f, 1.f),
+                            std::clamp((io.MousePos.y - margin - grab_.y) / dy, 0.f, 1.f)};
+    }
+    using theme::U;
+    for (int i : {1 - front_, front_}) {
+      const auto& f = snapshot.fighters[i];
+      const float left = margin + anchor_[i].x * dx, top = margin + anchor_[i].y * dy;
+      const auto accent = U(i ? 0x81C2FF : 0xFF9997);
+      const auto ink = U(theme::kInk), muted = U(0xC4CCDA);
+      auto box = [&](float y, float h, ImU32 color, float inset = 0.f) {
+        draw->AddRectFilled({left + inset * scale, top + y * scale},
+                            {left + width - inset * scale, top + (y + h) * scale}, color);
+      };
+      auto text = [&](float x, float y, float size, ImU32 color, const std::string& label) {
+        ImFont* font = SemiboldFont(size * scale);
+        if (!font) font = ImGui::GetFont();
+        float px = font->LegacySize;
+        const float length = font->CalcTextSizeA(px, FLT_MAX, 0, label.c_str()).x;
+        const float room = width - (18 + std::abs(x)) * scale;
+        if (length > room) px *= room / length;
+        float offset = x < 0 ? width + x * scale - std::min(length, room) : x * scale;
+        draw->AddText(font, px, {left + offset, top + y * scale}, color, label.c_str());
+      };
+      box(0, 448, U(0x0B0E15, .90f));
+      box(0, 5, U(i ? 0x389BFF : 0xFF5550));
+      box(5, 53, U(0x090D15, .80f));
+      text(18, 13, 33, accent, i ? "P1  BLUE" : "P2  RED");
+      std::string id = "#" + std::to_string(f.id);
+      if (!f.role.empty()) id += "  " + std::string(f.role);
+      text(-18, 16, 25, muted, id);
+      text(18, 65, 25, muted, "CURRENT");
+      auto code = [](int value) { return value < 0 ? std::string("-") : std::to_string(value); };
+      text(18, 92, 38, accent, code(f.current.code));
+      text(92, 92, 38, ink, std::string(f.current.name));
+      text(18, 140, 25, muted, "PREVIOUS");
+      text(137, 138, 29, muted, code(f.previous.code) + "  " + std::string(f.previous.name));
+      box(182, 1, U(0xFFFFFF, .28f), 18);
+      text(18, 190, 25, muted, "MOVES");
+      text(-18, 190, 25, muted, "NEWEST FIRST");
+      box(225, 40, U(i ? 0x254E77 : 0x733136), 18);
+      for (int j = 0; j < 5; ++j) {
+        text(27, 231 + j * 41, 25, j ? muted : accent, std::to_string(j + 1));
+        text(63, 227 + j * 41, 33, ink, f.moves[j].empty() ? "-" : f.moves[j]);
+      }
+    }
+  }
+};
 
 class Menu final : public rex::ui::ImGuiDialog {
  public:
@@ -714,8 +811,9 @@ class Menu final : public rex::ui::ImGuiDialog {
     test_next_ = now + std::chrono::seconds(2);
     std::string step = test_steps_.front();
     test_steps_.erase(test_steps_.begin());
-    if (step == "f3") {
-      rex::ui::KeyEvent key(g_window, rex::ui::VirtualKey::kF3, 1, false, false, false, false, false);
+    if (step == "f2" || step == "f3") {
+      auto vk = step == "f2" ? rex::ui::VirtualKey::kF2 : rex::ui::VirtualKey::kF3;
+      rex::ui::KeyEvent key(g_window, vk, 1, false, false, false, false, false);
       rex::ui::ProcessKeyEvent(key);
       return;
     }
@@ -781,6 +879,7 @@ void Install(rex::ui::Window* window) {
   static bool bound = false;
   if (!bound) {
     bound = true;
+    rex::ui::RegisterBind("bind_ufc3_history", "F2", "Toggle fighter history", FighterOverlay::Toggle);
     // The SDK's F4 menu calls SaveConfig: take its key (a rebound bind_settings keeps its key).
     std::string key = rex::cvar::GetFlagByName("bind_settings");
     if (key.empty()) key = "F4";

@@ -485,10 +485,16 @@ inline bool IsCharacter(uint8_t* base, uint32_t p) {
 }
 }  // namespace ufc3_move_trace
 
+namespace ufc3_history {
+void OnMotion(uint8_t* base, uint32_t player, uint32_t desc, uint32_t out);
+}
+
 extern "C" REX_FUNC(sub_82B9CB50) {
   namespace mt = ufc3_move_trace;
   const uint32_t out = ctx.r3.u32, p = ctx.r4.u32, d = ctx.r5.u32, lr = uint32_t(ctx.lr);
   __imp__sub_82B9CB50(ctx, base);
+  // Playback through 82C278DC, before diagnostic duplicate suppression and optional clip swaps.
+  if (lr == 0x82B9FC9C && g_ufc3_native) ufc3_history::OnMotion(base, p, d, out);
   const bool on = mt::On();
   if (!on && mt::SwapSpec().empty()) return;
   if (!mt::Ptr(out) || !mt::Ptr(d)) return;

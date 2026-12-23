@@ -100,6 +100,7 @@ Use at most one AI v2 provider. Studio AI requires its private session runner an
 - Runs natively at any resolution (render scale up to 4K-class and beyond)
 - Native Direct3D 12 renderer: the game draws directly through Direct3D 12 instead of an emulated GPU
   (needs a Direct3D 12 feature level 12_0 graphics card). Optional AMD FSR 1 upscaling.
+- **F2 in game:** toggle fighter history in native offline Exhibition and Practice. P1 blue starts in the bottom left, P2 red in the bottom right. Drag either panel to move it, for example to uncover the UFC clock. Positions last until restart. Each panel shows current and previous position codes, known position names and the last five detected moves, newest first. Unknown techniques show a clip code. Moves record attempts, including misses. History continues while hidden and resets each round. No plugin or logging required.
 - **F4 in game:** quick settings and Quit
 - Bloom off and depth-of-field blur off (optional)
 - 60 fps cutscenes, walkouts and replays (optional)

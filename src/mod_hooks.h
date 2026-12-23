@@ -1,5 +1,6 @@
 #pragma once
 #include "mod_fight.h"
+#include "fighter_history.h"
 #include <bit>
 
 namespace ufc3_mod {
@@ -57,7 +58,71 @@ inline SampleData Decode(uint8_t* base) {
   return s;
 }
 
+}  // namespace ufc3_mod
+
+namespace ufc3_history {
+static History history;
+static std::mutex historyLock;
+
+Snapshot Read() {
+  std::lock_guard lock(historyLock);
+  if (!ufc3_bk::InMatch()) return {};
+  return history;
+}
+
+void OnMotion(uint8_t* base, uint32_t player, uint32_t desc, uint32_t out) {
+  using ufc3_mod::Range;
+  using ufc3_quick::L32;
+  std::lock_guard lock(historyLock);
+  if (!history.live || L32(base, ufc3_titles::kMatchPtr) != history.match) return;
+  const int side = history.players[0] == player ? 0 : 1;
+  if (player != history.players[side] || !Range(base, desc, 12) || !Range(base, out, 4) ||
+      !Range(base, player, 28392)) return;
+  const auto key = L32(base, out);
+  if (key == UINT32_MAX) return;
+  // The descriptor belongs to the animation object at +816. Secondary layers also play strike tails.
+  const bool primary = uint64_t(L32(base, player + 28388)) + 816 == desc;
+  history.fighters[side].Motion(ufc3_move_trace::ClipId(key & 0xffffff), primary, L32(base, desc + 8));
+}
+
+static void SamplePositions(uint8_t* base) {
+  using ufc3_mod::Range;
+  using ufc3_quick::L32;
+  const auto m = L32(base, ufc3_titles::kMatchPtr), mode = L32(base, ufc3_titles::kModePtr);
+  std::lock_guard lock(historyLock);
+  if (!Range(base, mode, 13) || (base[mode + 12] != ufc3_titles::kModeExhibition && base[mode + 12] != 17) ||
+      REXCVAR_GET(ufc3_online_mode) || !Range(base, m, 15836) ||
+      L32(base, m + ufc3_titles::kPhase) != UINT32_MAX || L32(base, m + ufc3_titles::kEndType)) {
+    history = {};
+    return;
+  }
+  const float tick = ufc3_rules::LF(base, m + 15832);
+  history.live = false;
+  if (!std::isfinite(tick) || tick < 0) return;
+  std::array<uint32_t, 2> players{};
+  std::array<int, 2> ids{}, sides{};
+  std::array<Position, 2> positions{};
+  for (unsigned i : {0u, 1u}) {
+    const auto p = players[i] = L32(base, m + 380 + i * 4);
+    if (!Range(base, p, ufc3_direct::kLiveCharacterBytes) || !ufc3_mod::Identity(base, m, p, i)) return;
+    // Walking layers restart under a held guard. Re-arm only once the resolved guard is released.
+    auto& held = history.fighters[i].held;
+    if (held == "AK300" && !L32(base, m + 712)) {
+      const auto pad = L32(base, p + 17004);
+      if (Range(base, pad, 440) && !(L32(base, pad + 436) & 0x100000)) held.clear();
+    }
+    ids[i] = int(L32(base, p + 1644) / 100);
+    sides[i] = ufc3_rules::YcGroundSide(base, p);
+    const int code = ufc3_rules::YcPos(base, p);
+    positions[i] = {code, PositionName(code, {reinterpret_cast<const char*>(base + p + 22072), 3})};
+  }
+  history.Update(m, L32(base, m + 732), tick, L32(base, m + 712) != 0, players, ids, positions, sides);
+}
+}  // namespace ufc3_history
+
+namespace ufc3_mod {
 void Sample(uint8_t* base) {
+  if (g_ufc3_native) ufc3_history::SamplePositions(base);
   provider.WithControls([&](auto controls) { fight.Update(Decode(base), controls); });
 #if defined(SVR_NATIVE_RENDERER)
   if (bd::gpu::FootEnabled()) bd::gpu::ObserveRoster(base, fight.Snapshot().generation);
