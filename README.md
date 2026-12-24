@@ -141,7 +141,15 @@ The launcher checks for new releases and can update itself. Your saves, settings
 ## Mod packs
 
 Mod packs are zips with a `modpack.json` and a `mods\` folder. Install them from the launcher's **Mod Pack** tab;
-uninstall removes exactly the files the pack added. Mod packs are separate downloads and are not part of this repository.
+uninstall removes exactly the files the pack added. The launcher supports one installed pack at a time.
+
+**Gameplay Pack** activates built-in pack features without adding fighters, venues or replacement assets.
+Build it from the repository root with `python -m zipfile -c GameplayPack.zip packs/gameplay/modpack.json packs/gameplay/mods`.
+Install the zip, enable **Load mods folder** and restart. Use **F4 → Gameplay** for cut and bleed rates,
+**R3** on Select Fighter for bare knuckle, and **Doctor Checks** in the game's gameplay sliders.
+**Disable blood** in F4 prevents cuts, bleeding and cut-related doctor stoppages for both fighters after
+the next game start. It defaults to off and leaves your rate settings intact. This option requires the
+updated game executable and works with any active pack. Ultimate Dream Battle remains a separate download.
 
 **Updating a mod pack:** the launcher doesn't download mod packs for you. When a new version comes out, download the new zip and
 install it from the **Mod Pack** tab. The launcher removes the old version first, then installs the new one. Your saves and created

@@ -69,6 +69,7 @@
 #include "mod_pack.h"
 #include "native/ufc_blood_dried.h"  // dried look after the fight (native renderer reads it)
 
+REXCVAR_DEFINE_BOOL(ufc3_disable_blood, false, "ufc3", "Mod pack: prevent cuts and bleeding for both fighters at game start");
 REXCVAR_DEFINE_STRING(ufc3_blood, "max", "ufc3",
                       "Bare knuckle blood amount, visual only: normal, more or max (normal = stock everywhere)");
 REXCVAR_DEFINE_STRING(ufc3_blood_gloves, "light", "ufc3",
@@ -119,6 +120,10 @@ void ufc3_shorts_Restore(uint8_t* base, const char* why);
 void ufc3_shorts_NoteModel(uint8_t* base, uint32_t m);  // the shorts' front waist from each shorts model
 
 namespace ufc3_blood {
+
+inline bool Disabled() {
+  return ufc3_pack::Active() && REXCVAR_GET(ufc3_disable_blood);
+}
 
 enum Mode : int { kNormal = 0, kMore = 1, kMax = 2 };
 
@@ -1554,6 +1559,10 @@ extern "C" REX_FUNC(sub_8310E2F8) {
 
 // 0x82C72670: f1 = zone level 0..1 for region r31 of damage object r26.
 void ufc3_blood_level(PPCRegister& f1, PPCRegister& r26, PPCRegister& r31) {
+  if (ufc3_blood::Disabled()) {
+    f1.f64 = 0.0;
+    return;
+  }
   if (!ufc3_pack::Active()) return;  // stock mode: stock level
   namespace bl = ufc3_blood;
   if (REXCVAR_GET(ufc3_rematch_clear) && bl::PreFight(REX_KERNEL_MEMORY()->virtual_membase()))
@@ -1603,7 +1612,7 @@ void ufc3_blood_level(PPCRegister& f1, PPCRegister& r26, PPCRegister& r31) {
 // The face blood update itself: force first, then the stock loop (with the hook
 // above), then the chest from the worst face region, then the opponent's knuckles.
 extern "C" REX_FUNC(sub_82C722C0) {
-  if (!ufc3_pack::Active()) {  // stock mode: the original, untouched
+  if (!ufc3_pack::Active() || ufc3_blood::Disabled()) {  // Keep the guest update, skip forced blood and extra layers.
     __imp__sub_82C722C0(ctx, base);
     return;
   }

@@ -46,6 +46,7 @@
 
 #include "bare_knuckle.h"
 #include "mod_pack.h"
+#include "skip_trace.h"
 
 REXCVAR_DEFINE_DOUBLE(ufc3_cut_rate, 1.5, "ufc3", "Gameplay, gloves: how easily cuts open, 1 = stock (0.25-5)");
 REXCVAR_DEFINE_DOUBLE(ufc3_bleed_rate, 1.5, "ufc3", "Gameplay, gloves: how fast cuts bleed, 1 = stock (0.25-5)");
@@ -125,6 +126,7 @@ inline double BleedK() {
   return std::clamp(bare ? REXCVAR_GET(ufc3_bk_bleed_rate) : REXCVAR_GET(ufc3_bleed_rate), 0.25, 5.0) * (lv > 0 ? lv : 1.0);
 }
 inline double ForeheadK() {
+  if (ufc3_blood::Disabled()) return 0.0;
   if (!ufc3_pack::Active()) return 1.0;
   bool bare = ufc3_bk::Hands() == ufc3_bk::kBare;
   return std::clamp(bare ? REXCVAR_GET(ufc3_bk_forehead_rate) : REXCVAR_GET(ufc3_forehead_rate), 0.25, 5.0) * GloveLevelK();
@@ -206,6 +208,14 @@ inline void TraceChange(uint8_t* base, uint32_t dmg, int zone) {
 }
 
 }  // namespace ufc3_cuts
+
+// Both cut paths can bypass the chance roll. Keep the rest of OnHit and its damage processing intact.
+extern "C" REX_FUNC(sub_82C72858) {
+  if (!ufc3_blood::Disabled()) counted_82C72858(ctx, base);
+}
+extern "C" REX_FUNC(sub_82C71A70) {
+  if (!ufc3_blood::Disabled()) counted_82C71A70(ctx, base);
+}
 
 REX_EXTERN(__imp__sub_82C73028);
 REX_EXTERN(__imp__sub_82B47BD0);

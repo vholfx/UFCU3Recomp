@@ -121,6 +121,8 @@ const std::vector<Row>& Rows() {
        "Sound stops while another window has focus."},
       {"Sound", "ufc3_fighter_music", "Fighter walkout music", When::kNow,
        "Your own songs (launcher Music tab). From the next walkout."},
+      {"Gameplay", "ufc3_disable_blood", "Disable blood", When::kNextStart,
+       "Prevents cuts, bleeding and cut-related doctor stoppages for both fighters. Keeps your rate settings.", {}, false, true},
       {"Gameplay", "ufc3_cut_rate", "Gloved cuts", When::kNow, nullptr,
        {{"Stock", "1.0"}, {"Slightly more", "1.5"}, {"More", "2.0"}, {"Lots", "4.0"}}, false, true},
       {"Gameplay", "ufc3_bleed_rate", "Gloved bleeding", When::kNow, nullptr,

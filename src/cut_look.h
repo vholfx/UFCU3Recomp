@@ -396,7 +396,9 @@ extern "C" REX_FUNC(sub_82C17A18) {
   ufc3_sliders::SkipCount(0x82C17A18);
   const uint32_t obj = ctx.r3.u32, lr = static_cast<uint32_t>(ctx.lr);
   const int site = ctx.r4.s32;
-  if (lr == 0x82C71F90 && site >= 0 && site < cl::kSites && ufc3_pack::Active() &&
+  if (ufc3_blood::Disabled()) {
+    ctx.f1.f64 = 0.0;
+  } else if (lr == 0x82C71F90 && site >= 0 && site < cl::kSites && ufc3_pack::Active() &&
       (cl::NewSitesOn() || (site != 5 && site != 7 && site != 8)) &&
       (REXCVAR_GET(ufc3_cut_show_all) || cl::ShowSite(site))) {  // the damage look's own call; stock nose / mouth have no stamp
     ctx.f1.f64 = 0.9;

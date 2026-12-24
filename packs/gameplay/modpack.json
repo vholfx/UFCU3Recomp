@@ -1,0 +1,7 @@
+{
+  "game": "UFC3",
+  "name": "Gameplay Pack",
+  "version": "1.0.0",
+  "description": "Enables built-in gameplay options, including bare knuckle, cut and bleed rates, and doctor checks. Disable blood requires a supporting ReX build. No replacement game assets.",
+  "files": 1
+}
