@@ -428,13 +428,6 @@ extern "C" REX_FUNC(sub_82ED08E0) {
   else
     __imp__sub_82ED08E0(ctx, base);
 }
-REX_EXTERN(__imp__sub_82ED0808);
-extern "C" REX_FUNC(sub_82ED0808) {
-  if (ufc3_direct_skip_presentation(ctx.lr))
-    ctx.r3.u64 = 0;
-  else
-    __imp__sub_82ED0808(ctx, base);
-}
 
 // A missing intro returns the scene to its wait state. Report accepted with an empty
 // queue so the native completion path initializes the fighters, HUD and referee.

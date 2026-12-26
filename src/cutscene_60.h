@@ -47,6 +47,7 @@ REXCVAR_DEFINE_BOOL(ufc3_cs60_trace, false, "ufc3",
                     "Log call counts of candidate 30 fps stepping functions per scene");
 
 #include "cs60_trace.h"
+#include "award_title.h"  // Event Mode award title: its 2 s end at any frame rate (after cs60_trace.h: keeps its counter)
 #include "fps_timer_trace.h"
 
 #if defined(UFC3_NATIVE_HOOKS)
@@ -57,6 +58,9 @@ REX_EXTERN(__imp__sub_82748D38);  // frame-rate global: halve 60 -> 30, 50 -> 25
 REX_EXTERN(__imp__sub_82748DC8);  // frame-rate global: restore 30 -> 60, 25 -> 50
 REX_EXTERN(__imp__sub_8273BBE0);  // render loop: present once per frame
 
+#if defined(REBLUE_D3D12) && defined(SVR_NATIVE_RENDERER)
+namespace bd::gpu { void TargetSceneHint(bool entering); }
+#endif
 namespace ufc3_cs60 {
 
 inline std::mutex g_mutex;
@@ -83,6 +87,9 @@ inline void DumpLocked(const char* why) {
 }
 
 inline void SetHalved(bool halved, uint32_t lr) {
+#if defined(REBLUE_D3D12) && defined(SVR_NATIVE_RENDERER)
+  bd::gpu::TargetSceneHint(halved);
+#endif
   if (!REXCVAR_GET(ufc3_cs60_trace)) {
     g_halved = halved;
     return;

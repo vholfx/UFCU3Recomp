@@ -38,3 +38,6 @@ ufc3.toml
 
 /tests/launcher/bin/
 /tests/launcher/obj/
+# Support resources required by the offline launcher build
+!/launcher/Release/arena6/*.bin
+!/launcher/Release/vt_bg.bin
