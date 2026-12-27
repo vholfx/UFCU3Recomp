@@ -10,11 +10,13 @@ inline bool Range(uint8_t* base, uint32_t p, uint32_t n) {
   return p <= UINT32_MAX - n && ufc3_quick::Readable(base, p, n);
 }
 
-inline bool Exhibition(uint8_t* base, uint32_t m) {
+inline int OfflineMode(uint8_t* base, uint32_t m) {
   auto mode = L32(base, ufc3_titles::kModePtr);
-  return Range(base, mode, 13) && base[mode+12] == 3 &&
-         L32(base, ufc3_titles::kMatchPtr) == m && Range(base, m, 15852) &&
-         rex::cvar::GetFlagByName("ufc3_online_mode") != "true";
+  if (!Range(base, mode, 13)) return 0;
+  const int id = base[mode+12];
+  if (!SupportsControls(id) || L32(base, ufc3_titles::kMatchPtr) != m ||
+      !Range(base, m, 15852) || rex::cvar::GetFlagByName("ufc3_online_mode") == "true") return 0;
+  return id;
 }
 
 inline bool Identity(uint8_t* base, uint32_t m, uint32_t p, unsigned i) {
@@ -32,8 +34,8 @@ inline uint32_t Wheel(uint8_t* base, uint32_t fighter) {
 inline SampleData Decode(uint8_t* base) {
   SampleData s{};
   auto m = L32(base, ufc3_titles::kMatchPtr);
-  if (!Exhibition(base,m)) return {};
-  s.mode = 3;
+  s.mode = OfflineMode(base,m);
+  if (!s.mode) return {};
   s.match = m;
   s.round = L32(base,m+732);
   s.clock = std::bit_cast<float>(L32(base,m+15832));
@@ -130,7 +132,7 @@ void Sample(uint8_t* base) {
 }
 
 inline bool Live(uint8_t* base, uint32_t m) {
-  return Exhibition(base,m) && L32(base,m+15632) == UINT32_MAX &&
+  return OfflineMode(base,m) && L32(base,m+15632) == UINT32_MAX &&
          !L32(base,m+712) && !L32(base,m+ufc3_titles::kEndType);
 }
 
@@ -227,7 +229,8 @@ void ufc3_mod_zone(PPCRegister& mask, PPCRegister& bit, PPCRegister& fighter, PP
 void ufc3_mod_round_clock(PPCRegister& elapsed, PPCRegister& match) {
   if (!ufc3_mod::provider.Ready()) return;
   auto base = REX_KERNEL_MEMORY()->virtual_membase();
-  if (ufc3_mod::Exhibition(base,match.u32) && !ufc3_mod::L32(base,match.u32+ufc3_titles::kEndType))
+  if (ufc3_mod::OfflineMode(base,match.u32) == ufc3_titles::kModeExhibition &&
+      !ufc3_mod::L32(base,match.u32+ufc3_titles::kEndType))
     elapsed.f64 = ufc3_mod::fight.Clock(match.u32,ufc3_mod::L32(base,match.u32+732),elapsed.f64);
 }
 

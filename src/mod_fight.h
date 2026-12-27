@@ -3,6 +3,9 @@
 #include <cmath>
 
 namespace ufc3_mod {
+constexpr int kPractice = 17;
+inline bool SupportsControls(int mode) { return mode == 3 || mode == kPractice; }
+
 struct SampleData {
   uint32_t match{}, fighter[2]{};
   int mode{}, phase{};
@@ -75,9 +78,7 @@ class Fight {
   int escape_{};
   double offset_{};
 
- public:
-  void Begin() {
-    std::lock_guard lock(guard_);
+  void BeginLocked() {
     ++serial_;
     armed_ = true;
     seen_live_ = false;
@@ -87,6 +88,12 @@ class Fight {
     step_ = {};
     escape_ = 0;
     offset_ = 0;
+  }
+
+ public:
+  void Begin() {
+    std::lock_guard lock(guard_);
+    BeginLocked();
   }
 
   void Update(const SampleData& s, decltype(Ufc3ControlsV1::round_elapsed) elapsed = nullptr,
@@ -99,21 +106,23 @@ class Fight {
 
   void Update(const SampleData& s, std::span<const Ufc3ControlsV1> controls) {
     std::lock_guard lock(guard_);
-    if (!armed_) return;
+    if (!armed_ && s.mode != kPractice) return;
     // Setup may still expose the previous fight's result before the first live tick.
     if (s.ended && !seen_live_) {
       last_ = {};
       frame_ = {};
       return;
     }
-    const bool changed = last_.match && (s.match != last_.match ||
+    const bool changed = last_.match && (s.mode != last_.mode || s.match != last_.match ||
         s.fighter[0] != last_.fighter[0] || s.fighter[1] != last_.fighter[1]);
-    if (changed || s.mode != 3 || s.ended || !s.match || !s.fighter[0] ||
-        !s.fighter[1] || s.fighter[0] == s.fighter[1] || !std::isfinite(s.clock)) {
+    if ((changed && s.mode != kPractice) || !SupportsControls(s.mode) || s.ended || !s.match ||
+        !s.fighter[0] || !s.fighter[1] || s.fighter[0] == s.fighter[1] || !std::isfinite(s.clock)) {
       if (last_.match) armed_ = false;
       frame_ = {};
       return;
     }
+    // Practice can start or replace the roster without an Exhibition match-start callback.
+    if (!armed_ || changed) BeginLocked();
     const bool live = last_.match && s.phase == -1 && !s.paused && s.round == last_.round &&
                       s.clock > last_.clock && last_.clock >= 0;
     if (live) seen_live_ = true;

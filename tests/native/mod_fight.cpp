@@ -4,6 +4,46 @@
 #include <cstdio>
 using namespace ufc3_mod;
 
+void Practice(SampleData sample) {
+  Fight state;
+  sample.mode=17;
+  auto tick=[&]{ ++sample.clock; state.Update(sample); };
+  auto head=[](uint32_t,uint32_t role,uint32_t resource) -> int32_t {
+    return role==0 && resource==1;
+  };
+  auto blue=[&]{ return state.Eligible(sample.match,sample.fighter[1],2); };
+  // Practice can start without an Exhibition Begin callback.
+  tick();
+  assert(!blue());
+  tick();
+  auto first=blue();
+  assert(first && Filter(0,2,1,first,head)==2);
+  assert(!Filter(0,1,1,state.Eligible(sample.match,sample.fighter[0],1),head));
+  sample.paused=true; tick();
+  assert(!blue());
+  sample.paused=false; tick();
+  assert(blue()==first);
+  sample.fighter[1]++;
+  tick();
+  assert(!blue() && !state.Eligible(77,60,2));
+  tick();
+  assert(blue() && blue()!=first);
+  sample.ended=true; tick();
+  assert(!blue());
+  sample.ended=false; tick(); tick();
+  assert(blue());
+  sample.mode=3; tick(); tick();
+  assert(!blue());
+  state.Begin(); tick(); tick();
+  assert(blue());
+  sample.mode=17; tick();
+  assert(!blue());
+  tick();
+  assert(blue());
+  state.Update({});
+  assert(!blue());
+}
+
 void SameFrameTwoProviders(SampleData sample) {
   static int calls;
   static uint32_t generation;
@@ -181,6 +221,7 @@ int main() {
     st.stamina=50+i; st.cap=100;
     for (int z=0; z<7; ++z) { st.current[z]=70+i; st.maximum[z]=90; }
   }
+  Practice(input);
   SameFrameTwoProviders(input);
   RefereeStandup(input);
   TransitionDefense();
@@ -233,7 +274,7 @@ int main() {
     state.Begin(); state.Update(sample); sample.clock++; state.Update(sample);
     assert(!state.Snapshot().live && !state.Eligible(77,60,2));
   };
-  for(int mode : {-1,0,4,5,10,17}) { auto bad=input; bad.mode=mode; reject(bad); }
+  for(int mode : {-1,0,4,5,10}) { auto bad=input; bad.mode=mode; reject(bad); }
   for(int phase : {0,201,10000}) { auto bad=input; bad.phase=phase; reject(bad); }
   auto bad=input; bad.stats[0].cap=NAN; reject(bad);
   bad=input; bad.stats[1].current[1]=91; reject(bad);

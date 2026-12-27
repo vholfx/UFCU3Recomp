@@ -2,6 +2,8 @@
 
 ## Fork changelog
 
+- Offline Practice now uses the same F4 cheats as Exhibition, including health and stamina protection for each fighter. Practice stays untimed.
+
 - AI mods can switch individual fighters between CPU and gamepad during live offline direct Exhibition with `ufc3_mod_control_v1`. No reset or menu required.
 
 - Fight memory checks now avoid periodic scans of large memory regions for small reads. The proportions plugin reuses each fighter’s joint positions across mesh draws in the same frame.
@@ -18,7 +20,7 @@
 
 - Offline direct recordings now include controller polls, per-update fighter input, transition results and scoring events. Animation events share the fight clock.
 
-- Offline Practice now applies saved fighter proportions to both fighters. Exhibition-only cheats stay inactive in Practice.
+- Offline Practice now applies saved fighter proportions to both fighters.
 
 - F4 Fighter proportions **−** and **+** buttons now adjust values by 0.01 per click.
 
